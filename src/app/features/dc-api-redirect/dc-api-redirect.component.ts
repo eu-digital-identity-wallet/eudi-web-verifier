@@ -10,7 +10,7 @@ import { VerifierEndpointService } from '@core/services/verifier-endpoint.servic
 import { LocalStorageService } from '@core/services/local-storage.service';
 import { WalletLayoutComponent } from '@core/layout/wallet-layout/wallet-layout.component';
 import { ActiveTransaction } from '@core/models/ActiveTransaction';
-import { DcApiTransaction } from '@core/models/InitializedTransaction';
+import { InitializedTransaction, OpenId4VPDcApiTransaction, isIsoMdocDcApiTransaction } from '@core/models/InitializedTransaction';
 import { DCApiTransactionInitializationRequest } from '@core/models/TransactionInitializationRequest';
 import * as constants from '@core/constants/general';
 import { timeout } from 'rxjs/operators';
@@ -43,9 +43,10 @@ type DcApiRequestClaims = Pick<DCApiTransactionInitializationRequest, 'nonce' | 
 })
 export class DcApiRedirectComponent implements OnInit {
 	private readonly localStorageService!: LocalStorageService;
-	isReady = false;
-	isInvalidTransaction = false;
-	isTimedOut = false;
+  isReady = false;
+  isInvalidTransaction = false;
+  isTimedOut = false;
+  isUnsupportedProtocol = false;
 
 	constructor (
 		private readonly route: ActivatedRoute,
@@ -69,15 +70,27 @@ export class DcApiRedirectComponent implements OnInit {
 			.getDcApiRetrieve(transactionId)
 			.pipe(timeout(DC_API_RETRIEVE_TIMEOUT_MS))
 			.subscribe({
-				next: (dcApiTransaction: DcApiTransaction) => {
-					this.isReady = true;
-					this.isInvalidTransaction = false;
-					this.isTimedOut = false;
-					this.changeDetectorRef.detectChanges();
+        next: (dcApiTransaction: InitializedTransaction) => {
+          if (isIsoMdocDcApiTransaction(dcApiTransaction)) {
+            // TODO: support ISO 18013-5 mdoc DC API transactions in this entry point.
+            // Blocked server-side: RetrieveDcApiPresentationRequest requires
+            // PresentationType.OpenId4VP.OverDCApi, so an ISO transaction cannot be
+            // retrieved, and the ISO init payload carries document_requests (no DCQL)
+            // so the nonce + dcql_query + origin needed by the results page cannot be
+            // reconstructed here.
+            this.isUnsupportedProtocol = true;
+            this.changeDetectorRef.detectChanges();
+            return;
+          }
 
-					try {
-						this.storeActiveTransaction(dcApiTransaction);
-					} catch (err) {
+          this.isReady = true;
+          this.isInvalidTransaction = false;
+          this.isTimedOut = false;
+          this.changeDetectorRef.detectChanges();
+
+          try {
+            this.storeActiveTransaction(dcApiTransaction as OpenId4VPDcApiTransaction);
+          } catch (err) {
 						console.error(err);
 						this.isReady = false;
 						this.isInvalidTransaction = true;
@@ -97,11 +110,11 @@ export class DcApiRedirectComponent implements OnInit {
 		this.router.navigate(['invoke-wallet']);
 	}
 
-	private storeActiveTransaction (dcApiTransaction: DcApiTransaction): void {
+	private storeActiveTransaction (dcApiTransaction: OpenId4VPDcApiTransaction): void {
 		const claims = jwtDecode(dcApiTransaction.request) as DcApiRequestClaims;
 
 		const activeTransaction: ActiveTransaction = {
-			initialized_transaction: dcApiTransaction,
+			initialized_transaction: { ...dcApiTransaction, protocol: 'openid4vp-v1-signed' },
 			initialization_request: {
 				nonce: claims.nonce,
 				dcql_query: claims.dcql_query,

@@ -15,7 +15,7 @@
 
         <div
           class="dc-api-error"
-          *ngIf="isInvalidTransaction || isTimedOut"
+          *ngIf="isInvalidTransaction || isTimedOut || isUnsupportedProtocol"
           role="alert"
         >
           <mat-icon aria-hidden="true">error_outline</mat-icon>
@@ -23,10 +23,16 @@
             <span class="dc-api-error__title">{{
               isTimedOut
                 ? 'The request timed out while loading'
-                : 'The transaction ID is invalid'
+                : isUnsupportedProtocol
+                  ? 'ISO 18013-5 mdoc transactions are not supported here'
+                  : 'The transaction ID is invalid'
             }}</span>
             <div class="dc-api-error__detail">
-              Please re-start the test case in ITB.
+              {{
+                isUnsupportedProtocol
+                  ? 'Start the presentation from the verifier home flow instead.'
+                  : 'Please re-start the test case in ITB.'
+              }}
             </div>
           </div>
         </div>
@@ -49,7 +55,7 @@
       </mat-card-actions>
 
       <mat-card-footer
-        *ngIf="!isReady && !isInvalidTransaction && !isTimedOut"
+        *ngIf="!isReady && !isInvalidTransaction && !isTimedOut && !isUnsupportedProtocol"
       >
         <mat-progress-bar mode="indeterminate" />
       </mat-card-footer>

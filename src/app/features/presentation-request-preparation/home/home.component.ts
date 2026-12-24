@@ -33,6 +33,7 @@ import {DefaultProfile, DefaultRequestUriMethod, ISSUER_CHAIN,} from '@app/core/
 import {SUPPORTED_ATTESTATIONS} from '@app/core/constants/attestation-definitions';
 import {PresentationOptionsRedirectsComponent, RedirectsPresentationOptionsChangedEvent} from '../components/presentation-options-redirects/presentation-options-redirects.component';
 import {DcApiPresentationOptionsChangedEvent, PresentationOptionsDcApiComponent} from '../components/presentation-options-dc-api/presentation-options-dc-api.component';
+import {AttestationFormat} from '@core/models/attestation/AttestationFormat';
 import {PresentationOptionsRegistrationCertificateComponent, RegistrationCertificatePresentationOptionsChangedEvent} from '../components/presentation-options-registration-certificate/presentation-options-registration-certificate.component';
 import {LocalStorageService} from "@core/services/local-storage.service";
 import { v4 as uuidv4 } from 'uuid';
@@ -260,6 +261,7 @@ export class HomeComponent implements OnDestroy {
       ...(options.expected_origins?.length
         ? { expected_origins: options.expected_origins }
         : {}),
+      ...(options.protocol === 'org-iso-mdoc' ? { protocol: options.protocol } : {}),
       ...(this.commonOptions.registrationCertificate ? { registration_certificate: this.commonOptions.registrationCertificate } : {}),
       ...(this.commonOptions.intendedUseId ? { intended_use_id: this.commonOptions.intendedUseId } : {}),
     };
@@ -337,6 +339,15 @@ export class HomeComponent implements OnDestroy {
       return this.canProceed() && this.dcApiSupported;
     }
     return this.canProceed();
+  }
+
+  isIsoProtocolDisabled(): boolean {
+    if (this.selectedAttestations === null) {
+      return false;
+    }
+    return !this.selectedAttestations.every(
+      (attestation) => attestation.format === AttestationFormat.MSO_MDOC
+    );
   }
 
 }

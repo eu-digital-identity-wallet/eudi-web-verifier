@@ -1,5 +1,6 @@
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { MatButtonModule } from '@angular/material/button';
 import { EditorComponent } from './elements/editor/editor.component';
 import { ButtonComponent } from './elements/button/button.component';
 import { BodyActionsComponent } from './elements/body-actions/body-actions.component';
@@ -14,7 +15,8 @@ import { BodyActionsService } from './elements/body-actions/body-actions.service
 		OrderByPipe
 	],
 	imports: [
-		CommonModule
+		CommonModule,
+		MatButtonModule
 	],
 	exports: [
 		EditorComponent,

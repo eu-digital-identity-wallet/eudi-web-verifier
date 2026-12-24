@@ -152,5 +152,154 @@ describe('WalletResponseProcessorService', () => {
         expect(result['pid_cross_border_AT']).toBeUndefined();
       });
     });
+
+    describe('device_response', () => {
+      it('should map a device response to attestations per matching doctype', (done) => {
+        const mdlSingle: any = {
+          kind: 'single',
+          format: AttestationFormat.MSO_MDOC,
+          name: 'org.iso.18013.5.1.mDL',
+          attributes: [],
+          metadata: [],
+        };
+        const pidSingle: any = {
+          kind: 'single',
+          format: AttestationFormat.MSO_MDOC,
+          name: 'eu.europa.ec.eudi.pid.1',
+          attributes: [],
+          metadata: [],
+        };
+
+        const mockConcludedTransaction: ConcludedTransaction = {
+          transactionId: 'mockTransactionId',
+          nonce: 'mockNonce',
+          origin: 'https://verifier.example.com',
+          presentationQuery: {
+            credentials: [
+              {
+                id: 'query_0',
+                format: 'mso_mdoc',
+                meta: { doctype_value: 'org.iso.18013.5.1.mDL' },
+              },
+              {
+                id: 'query_1',
+                format: 'mso_mdoc',
+                meta: { doctype_value: 'eu.europa.ec.eudi.pid.1' },
+              },
+            ],
+          },
+          walletResponse: {
+            device_response: 'device-response-b64',
+          },
+        };
+
+        const decodeSpy = jasmine
+          .createSpy('decode')
+          .and.returnValue(of({ kind: 'enveloped', attestations: [mdlSingle, pidSingle] }));
+        decodersRegistryServiceSpy.decoderOf.and.returnValue({
+          decode: decodeSpy,
+          supports: (format: AttestationFormat) =>
+            format === AttestationFormat.MSO_MDOC,
+        });
+
+        const result = service.mapVpTokenToAttestations(mockConcludedTransaction);
+        let received = 0;
+
+        result['query_0'].subscribe((attestations: any) => {
+          expect(attestations).toEqual([mdlSingle]);
+          if (++received === 2) {
+            expect(decodeSpy).toHaveBeenCalledWith(
+              'device-response-b64',
+              AttestationFormat.MSO_MDOC,
+              'mockNonce',
+              'https://verifier.example.com'
+            );
+            done();
+          }
+        });
+        result['query_1'].subscribe((attestations: any) => {
+          expect(attestations).toEqual([pidSingle]);
+          if (++received === 2) {
+            done();
+          }
+        });
+      });
+
+      it('should create an entry with no documents for a query whose doctype is not in the device response', (done) => {
+        const mockConcludedTransaction: ConcludedTransaction = {
+          transactionId: 'mockTransactionId',
+          nonce: 'mockNonce',
+          presentationQuery: {
+            credentials: [
+              {
+                id: 'query_0',
+                format: 'mso_mdoc',
+                meta: { doctype_value: 'org.iso.18013.5.1.mDL' },
+              },
+            ],
+          },
+          walletResponse: {
+            device_response: 'device-response-b64',
+          },
+        };
+
+        decodersRegistryServiceSpy.decoderOf.and.returnValue({
+          decode: jasmine.createSpy('decode').and.returnValue(of({
+            kind: 'single',
+            format: AttestationFormat.MSO_MDOC,
+            name: 'eu.europa.ec.eudi.pid.1',
+            attributes: [],
+            metadata: [],
+          })),
+          supports: (format: AttestationFormat) =>
+            format === AttestationFormat.MSO_MDOC,
+        });
+
+        const result = service.mapVpTokenToAttestations(mockConcludedTransaction);
+
+        result['query_0'].subscribe((attestations: any) => {
+          expect(attestations).toEqual([]);
+          done();
+        });
+      });
+
+      it('should surface a decode error for the matching queries', (done) => {
+        const mockConcludedTransaction: ConcludedTransaction = {
+          transactionId: 'mockTransactionId',
+          nonce: 'mockNonce',
+          presentationQuery: {
+            credentials: [
+              {
+                id: 'query_0',
+                format: 'mso_mdoc',
+                meta: { doctype_value: 'org.iso.18013.5.1.mDL' },
+              },
+            ],
+          },
+          walletResponse: {
+            device_response: 'device-response-b64',
+          },
+        };
+
+        decodersRegistryServiceSpy.decoderOf.and.returnValue({
+          decode: jasmine.createSpy('decode').and.returnValue(of({
+            kind: 'error',
+            format: AttestationFormat.MSO_MDOC,
+            reason: 'boom',
+          })),
+          supports: (format: AttestationFormat) =>
+            format === AttestationFormat.MSO_MDOC,
+        });
+
+        const result = service.mapVpTokenToAttestations(mockConcludedTransaction);
+
+        result['query_0'].subscribe((attestations: any) => {
+          expect(attestations).toEqual([
+            { kind: 'error', format: AttestationFormat.MSO_MDOC, reason: 'boom' },
+          ]);
+          done();
+        });
+      });
+    });
   });
 });

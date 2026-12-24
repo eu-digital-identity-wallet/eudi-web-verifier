@@ -2,8 +2,9 @@ import { Injectable } from '@angular/core';
 import { Errored, PresentedAttestation, Single } from '@core/models/presentation/PresentedAttestation';
 import { AttestationFormat } from '@core/models/attestation/AttestationFormat';
 import { ConcludedTransaction } from '@core/models/ConcludedTransaction';
+import { DeviceResponseWalletResponse } from '@core/models/WalletResponse';
 import { DecodersRegistryService } from '@core/services/decoders-registry.service';
-import { forkJoin, Observable, of } from 'rxjs';
+import { forkJoin, Observable, of, shareReplay } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import { ToastrService } from 'ngx-toastr';
 
@@ -17,10 +18,15 @@ export class WalletResponseProcessorService {
   mapVpTokenToAttestations(
     concludedTransaction: ConcludedTransaction
   ): {[queryId: string]: Observable<(Single | Errored)[]>} {
+    const { walletResponse } = concludedTransaction;
+    if ('device_response' in walletResponse) {
+      return this.mapDeviceResponseToAttestations(walletResponse, concludedTransaction);
+    }
+
     const attestationsPerQuery$: {[queryId: string]: Observable<(Single | Errored)[]>} = {};
 
     const dcqlQuery = concludedTransaction.presentationQuery;
-    let vpToken: { [id: string]: string[] } = concludedTransaction.walletResponse.vp_token;
+    const vpToken: { [id: string]: string[] } = 'vp_token' in walletResponse ? walletResponse.vp_token : {};
 
     dcqlQuery.credentials.forEach(credentialQuery => {
       const credentialIds = vpToken[credentialQuery.id];
@@ -41,6 +47,43 @@ export class WalletResponseProcessorService {
         map((attestations) => this.flatten(attestations)),
       );
     });
+    return attestationsPerQuery$;
+  }
+
+  private mapDeviceResponseToAttestations(
+    walletResponse: DeviceResponseWalletResponse,
+    concludedTransaction: ConcludedTransaction
+  ): {[queryId: string]: Observable<(Single | Errored)[]>} {
+    const attestationsPerQuery$: {[queryId: string]: Observable<(Single | Errored)[]>} = {};
+
+    const dcqlQuery = concludedTransaction.presentationQuery;
+
+    const deviceResponse$ = this.decodeAttestation(
+      walletResponse.device_response,
+      AttestationFormat.MSO_MDOC,
+      concludedTransaction.nonce,
+      concludedTransaction.origin
+    ).pipe(
+      map((attestation) => this.flatten([attestation])),
+      shareReplay(1),
+    );
+
+    dcqlQuery.credentials.forEach(credentialQuery => {
+      const docType = (credentialQuery.meta as { doctype_value?: string } | undefined)?.doctype_value;
+      if (!docType) {
+        return;
+      }
+      attestationsPerQuery$[credentialQuery.id] = deviceResponse$.pipe(
+        map((attestations) =>
+          attestations.filter(
+            (attestation) =>
+              attestation.kind === 'error' ||
+              (attestation.kind === 'single' && attestation.name === docType)
+          )
+        ),
+      );
+    });
+
     return attestationsPerQuery$;
   }
 

@@ -28,6 +28,31 @@
 
         <div class="request-options-row">
           <div class="request-options-label">
+            <span>Presentation Protocol</span>
+            <p class="request-options-helper">
+              Protocol used to exchange the presentation over the DC API.
+              ISO 18013-5 mdoc requires every requested credential to be mso_mdoc.
+            </p>
+          </div>
+          <div class="request-options-control">
+            <mat-button-toggle-group
+              [formControl]="protocolControl"
+              (valueChange)="handleProtocolChange($event)"
+              aria-label="Presentation Protocol"
+            >
+              <mat-button-toggle value="openid4vp">OpenID4VP</mat-button-toggle>
+              <mat-button-toggle
+                value="org-iso-mdoc"
+                [disabled]="isoProtocolDisabled"
+              >
+                ISO 18013-5 mdoc
+              </mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+        </div>
+
+        <div class="request-options-row">
+          <div class="request-options-label">
             <span>Expected origins</span>
             <p class="request-options-helper">
               Comma-separated list of expected origin values for the DC API request

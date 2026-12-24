@@ -137,7 +137,7 @@ export class QrCodeComponent implements OnInit, OnDestroy {
     if (this.finished) {
       return;
     }
-    if (res.error) {
+    if ('error' in res) {
       this.finishWithError(res.error_description || res.error);
     } else {
       this.finished = true;

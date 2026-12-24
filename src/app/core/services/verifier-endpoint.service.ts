@@ -6,7 +6,8 @@ import {LocalStorageService} from './local-storage.service';
 import * as constants from '@core/constants/general';
 import {DeviceDetectorService} from './device-detector.service';
 import {DCApiTransactionInitializationRequest, RedirectsTransactionInitializationRequest, TransactionInitializationRequest} from "@core/models/TransactionInitializationRequest";
-import {DcApiTransaction, InitializedTransaction} from "@core/models/InitializedTransaction";
+import {dcqlToDocumentRequests, IsoTransactionInitializationRequest} from "@core/models/dcql/document-requests";
+import {InitializedTransaction, IsoMdocDcApiTransaction, OpenId4VPDcApiTransaction} from "@core/models/InitializedTransaction";
 import {WalletResponse} from "@core/models/WalletResponse";
 import {EventLog} from "@core/models/EventLog";
 import {HttpHeaders} from "@angular/common/http";
@@ -17,7 +18,9 @@ import {IntendedUse} from "@core/models/IntendedUse";
 const SAME_DEVICE_UI_RE_ENTRY_URL = '/get-wallet-code?response_code={RESPONSE_CODE}';
 const INIT_TRANSACTION_ENDPOINT = 'ui/presentations/v2';
 const INIT_DC_API_TRANSACTION_ENDPOINT = 'ui/presentations/dc-api'
+const INIT_ISO_DC_API_TRANSACTION_ENDPOINT = 'ui/presentations/iso/dc-api'
 const POST_DC_API_RESPONSE_ENDPOINT = 'ui/presentations/${transactionId}/dc-api'
+const POST_ISO_DC_API_RESPONSE_ENDPOINT = 'ui/presentations/${transactionId}/iso/dc-api'
 const GET_DC_API_REQUEST_ENDPOINT = 'ui/presentations/dc-api/${transactionId}/request'
 const WALLET_RESPONSE_ENDPOINT = 'ui/presentations/${transactionId}';
 const EVENTS_ENDPOINT = 'ui/presentations/${transactionId}/events';
@@ -62,21 +65,62 @@ export class VerifierEndpointService {
 
   initializeDcApiTransaction(initializationRequest: DCApiTransactionInitializationRequest, callback: (value: InitializedTransaction) => void) {
     if (initializationRequest) {
-      this.httpService.post<DcApiTransaction, DCApiTransactionInitializationRequest>(INIT_DC_API_TRANSACTION_ENDPOINT, initializationRequest)
-        .pipe(
-          tap((res) => {
-            let activeTransaction : ActiveTransaction = {
-              initialized_transaction: res,
-              initialization_request: initializationRequest
-            }
-            this.localStorageService.set(constants.ACTIVE_TRANSACTION, JSON.stringify(activeTransaction));
-          })
-        ).subscribe(callback);
+      if (initializationRequest.protocol === 'org-iso-mdoc') {
+        this.initializeIsoMdocDcApiTransaction(initializationRequest, callback);
+      } else {
+        this.initializeOpenId4VpDcApiTransaction(initializationRequest, callback);
+      }
     }
   }
 
-  getDcApiRetrieve(transactionId: string): Observable<DcApiTransaction> {
-    return this.httpService.get<DcApiTransaction>(
+  private initializeIsoMdocDcApiTransaction (
+    initializationRequest: DCApiTransactionInitializationRequest,
+    callback: (value: InitializedTransaction) => void,
+  ) {
+    const payload: IsoTransactionInitializationRequest = {
+      document_requests: dcqlToDocumentRequests(initializationRequest.dcql_query),
+      nonce: initializationRequest.nonce,
+      origin: initializationRequest.origin,
+      ...(initializationRequest.issuer_chain ? { issuer_chain: initializationRequest.issuer_chain } : {}),
+    };
+    this.httpService.post<IsoMdocDcApiTransaction, IsoTransactionInitializationRequest>(
+      INIT_ISO_DC_API_TRANSACTION_ENDPOINT,
+      payload,
+    )
+      .pipe(
+        tap((res) => {
+          const enriched: IsoMdocDcApiTransaction = { ...res, protocol: 'org-iso-mdoc' };
+          this.storeActiveTransaction(enriched, initializationRequest);
+        })
+      ).subscribe(callback);
+  }
+
+  private initializeOpenId4VpDcApiTransaction (
+    initializationRequest: DCApiTransactionInitializationRequest,
+    callback: (value: InitializedTransaction) => void,
+  ) {
+    this.httpService.post<OpenId4VPDcApiTransaction, DCApiTransactionInitializationRequest>(
+      INIT_DC_API_TRANSACTION_ENDPOINT,
+      initializationRequest,
+    )
+      .pipe(
+        tap((res) => {
+          const enriched: OpenId4VPDcApiTransaction = { ...res, protocol: 'openid4vp-v1-signed' };
+          this.storeActiveTransaction(enriched, initializationRequest);
+        })
+      ).subscribe(callback);
+  }
+
+  private storeActiveTransaction(initializedTransaction: InitializedTransaction, initializationRequest: TransactionInitializationRequest) {
+    const activeTransaction : ActiveTransaction = {
+      initialized_transaction: initializedTransaction,
+      initialization_request: initializationRequest
+    };
+    this.localStorageService.set(constants.ACTIVE_TRANSACTION, JSON.stringify(activeTransaction));
+  }
+
+  getDcApiRetrieve(transactionId: string): Observable<InitializedTransaction> {
+    return this.httpService.get<InitializedTransaction>(
       GET_DC_API_REQUEST_ENDPOINT.replace('${transactionId}', transactionId)
     );
   }
@@ -86,10 +130,21 @@ export class VerifierEndpointService {
       'Content-Type': 'application/x-www-form-urlencoded'
     });
     const body = new URLSearchParams();
-    body.set('response', response);
+    body.set('Response', response);
     return this.httpService.post<any, string>(
       POST_DC_API_RESPONSE_ENDPOINT.replace('${transactionId}', transactionId),
       body.toString(),
+      { headers }
+    );
+  }
+
+  postIsoDcApiWalletResponse(transactionId: string, response: string): Observable<any> {
+    const headers = new HttpHeaders({
+      'Content-Type': 'application/json'
+    });
+    return this.httpService.post<any, { response: string }>(
+      POST_ISO_DC_API_RESPONSE_ENDPOINT.replace('${transactionId}', transactionId),
+      { response: response },
       { headers }
     );
   }

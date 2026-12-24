@@ -97,7 +97,6 @@ describe('QrCodeComponent', () => {
 
   it('should stop polling and show the wallet error when the response contains an error', fakeAsync(() => {
     const walletResponse: WalletResponse = {
-      vp_token: {},
       error: 'access_denied',
       error_description: 'The user cancelled the presentation',
     };

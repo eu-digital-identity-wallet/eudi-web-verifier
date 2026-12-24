@@ -81,6 +81,7 @@
               <mat-tab label="Submit via DC API">
                 <div class="presentation-options-container">
                   <vc-presentation-options-dc-api
+                    [isoProtocolDisabled]="isIsoProtocolDisabled()"
                     (optionsChanged)="handleDcApiPresentationOptionsChangedEvent($event)"
                   ></vc-presentation-options-dc-api>
                 </div>

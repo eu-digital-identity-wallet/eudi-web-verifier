@@ -13,4 +13,21 @@
             align-items: center;
         }
     }
+
+    .wallet-error {
+        margin-top: 1em;
+        max-width: 640px;
+
+        mat-card-header {
+            align-items: center;
+            display: flex;
+            gap: 0.5em;
+        }
+
+        .wallet-error__detail {
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+    }
 }

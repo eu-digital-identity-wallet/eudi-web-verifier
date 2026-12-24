@@ -16,7 +16,7 @@ export const profileOptions: Record<Profile, ProfileOptions> = {
 };
 export type PresentationQuery = DCQL;
 
-export type DCApiRequestType = 'unsigned' | 'signed' | 'multisigned';
+export type DcApiProtocol = 'openid4vp' | 'org-iso-mdoc';
 
 export type BaseTransactionInitializationRequest = {
   nonce: string;
@@ -33,6 +33,7 @@ export type RedirectsTransactionInitializationRequest = BaseTransactionInitializ
 export type DCApiTransactionInitializationRequest = BaseTransactionInitializationRequest & {
   origin: string;
   expected_origins?: string[];
+  protocol?: DcApiProtocol;
 };
 
 export type TransactionInitializationRequest =
@@ -53,7 +54,9 @@ export const DefaultRedirectsPresentationOptions: RedirectsPresentationOptions =
 
 export type DCApiPresentationOptions = {
   expected_origins?: string[]
+  protocol?: DcApiProtocol
 };
 export const DefaultDCApiPresentationOptions: DCApiPresentationOptions = {
-  expected_origins: [window.location.origin]
+  expected_origins: [window.location.origin],
+  protocol: 'openid4vp'
 };
