@@ -63,7 +63,7 @@ export class SelectableAttestationAttributesComponent implements OnInit {
     this.formFields = this.extractFormFieldsFromModel();
     this.selectedFields = this.formFields.filter(field => field.alwaysDisclosed).map(field => field.value);
     if (this.seed?.selectedFields) {
-      this.selectedFields = this.seed.selectedFields;
+      this.selectedFields = [...this.seed.selectedFields];
     }
   }
 
